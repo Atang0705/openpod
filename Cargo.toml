@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/airplay-core",
+  "crates/airplay-backend",
+  "crates/airplay-backend-airplay-cli",
+  "crates/audio-capture",
+  "crates/diagnostics",
+  "crates/openplay-compat",
+  "apps/desktop-tauri/src-tauri",
+]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/openpod/openpod"
+rust-version = "1.78"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

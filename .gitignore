@@ -1,0 +1,13 @@
+/target/
+/**/target/
+/outputs/
+/work/
+/.idea/
+/.vscode/
+*.log
+*.pdb
+*.exe
+*.dll
+*.msi
+*.user
+*.rs.bk
