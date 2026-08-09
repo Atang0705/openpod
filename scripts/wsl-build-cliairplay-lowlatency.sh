@@ -45,8 +45,22 @@ else
   echo "Using fallback source snapshot without git metadata; requested ref ${ref} is not checked out."
 fi
 
-if [[ ! -d "libraop/src" || ! -d "libraop/crosstools" ]]; then
+if [[ ! -f "libraop/crosstools/src/platform.h" && -f "${fallback_src}/libraop/crosstools/src/platform.h" ]]; then
+  echo "Refreshing cached libraop fallback content from ${fallback_src}/libraop"
+  rm -rf libraop
+  mkdir -p libraop
+  (
+    cd "${fallback_src}/libraop"
+    tar --exclude=.git -cf - .
+  ) | (
+    cd libraop
+    tar -xf -
+  )
+fi
+
+if [[ ! -d "libraop/src" || ! -f "libraop/crosstools/src/platform.h" ]]; then
   echo "Missing libraop submodule content under ${src_dir}/libraop" >&2
+  echo "Expected ${src_dir}/libraop/crosstools/src/platform.h" >&2
   echo "If WSL has no DNS, populate ${fallback_src}/libraop from Windows first." >&2
   exit 1
 fi
