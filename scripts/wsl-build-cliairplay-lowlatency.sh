@@ -9,22 +9,47 @@ ref="${4:-v0.4.12}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src_root="${OPENPOD_WSL_BUILD_ROOT:-${HOME}/.cache/openpod}"
 src_dir="${src_root}/airplay-cli-lowlatency-${cold_lead_ms}"
+fallback_src="${root_dir}/work/vendor/airplay-cli"
 out_dir="${root_dir}/work/backend"
 out_bin="${out_dir}/cliairplay-lowlatency-${cold_lead_ms}ms"
 
 mkdir -p "${src_root}" "${out_dir}"
 
-if [[ ! -d "${src_dir}/.git" ]]; then
-  git clone --recursive https://github.com/music-assistant/airplay-cli.git "${src_dir}"
+if [[ ! -d "${src_dir}" ]]; then
+  if ! git clone --recursive https://github.com/music-assistant/airplay-cli.git "${src_dir}"; then
+    if [[ ! -d "${fallback_src}/src" ]]; then
+      echo "Clone failed and fallback source is missing: ${fallback_src}" >&2
+      exit 1
+    fi
+    echo "Clone failed; copying fallback source from ${fallback_src}"
+    mkdir -p "${src_dir}"
+    (
+      cd "${fallback_src}"
+      tar --exclude=.git -cf - .
+    ) | (
+      cd "${src_dir}"
+      tar -xf -
+    )
+  fi
 fi
 
 cd "${src_dir}"
-git fetch --tags --depth 1 origin "${ref}" || true
-git checkout "${ref}"
-git submodule update --init --recursive
 
-git reset --hard
-git clean -xfd
+if [[ -d ".git" ]]; then
+  git fetch --tags --depth 1 origin "${ref}" || true
+  git checkout "${ref}"
+  git submodule update --init --recursive
+  git reset --hard
+  git clean -xfd
+else
+  echo "Using fallback source snapshot without git metadata; requested ref ${ref} is not checked out."
+fi
+
+if [[ ! -d "libraop/src" || ! -d "libraop/crosstools" ]]; then
+  echo "Missing libraop submodule content under ${src_dir}/libraop" >&2
+  echo "If WSL has no DNS, populate ${fallback_src}/libraop from Windows first." >&2
+  exit 1
+fi
 
 echo "Patching cliairplay:"
 echo "  cold lead: ${cold_lead_ms} ms"
