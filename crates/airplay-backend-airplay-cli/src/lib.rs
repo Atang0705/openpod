@@ -194,10 +194,11 @@ impl AirPlayBackend for AirplayCliBackend {
         let credentials = extract_credentials(&stdout)?;
         write_credentials(&credential_file, &credentials)?;
 
-        CredentialRef::new_sidecar_auth_file(credential_file.to_string_lossy().to_string())
-            .map_err(|error| BackendError::InvalidConfig {
+        CredentialRef::new_sidecar_auth_file(credential_file.to_string_lossy().to_string()).map_err(
+            |error| BackendError::InvalidConfig {
                 detail: error.to_string(),
-            })
+            },
+        )
     }
 
     fn connect(
@@ -312,12 +313,8 @@ mod tests {
 
     #[test]
     fn credential_file_sanitizes_device_id() -> Result<(), Box<dyn std::error::Error>> {
-        let config = AirplayCliConfig::new(
-            "airplay-cli.exe",
-            "credentials",
-            "cmdpipes",
-            "openpod-dacp",
-        )?;
+        let config =
+            AirplayCliConfig::new("airplay-cli.exe", "credentials", "cmdpipes", "openpod-dacp")?;
         let backend = AirplayCliBackend::new(config);
         let id = DeviceId::new("Living Room/HomePod")?;
 
