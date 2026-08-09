@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{SampleFormat, StreamConfig};
+use cpal::{BufferSize, SampleFormat, StreamConfig};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let host = cpal::default_host();
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("no default output device available")?;
     let supported_config = device.default_output_config()?;
     let sample_format = supported_config.sample_format();
-    let config = supported_config.config();
+    let mut config = supported_config.config();
 
     if std::env::args().any(|arg| arg == "--print-sample-rate") {
         println!("{}", config.sample_rate.0);
@@ -23,13 +23,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let output_sample_rate = requested_sample_rate()?.unwrap_or(44_100);
+    if let Some(buffer_frames) = requested_buffer_frames()? {
+        config.buffer_size = BufferSize::Fixed(buffer_frames);
+    }
 
     eprintln!(
-        "[openpod-capture] device=\"{}\" input_sample_rate={} output_sample_rate={} channels={} format={:?}",
+        "[openpod-capture] device=\"{}\" input_sample_rate={} output_sample_rate={} channels={} buffer={:?} format={:?}",
         device.name()?,
         config.sample_rate.0,
         output_sample_rate,
         config.channels,
+        config.buffer_size,
         sample_format
     );
 
@@ -72,6 +76,16 @@ fn requested_sample_rate() -> Result<Option<u32>, Box<dyn Error>> {
         return Ok(None);
     };
     if value == "native" || value.starts_with("--") {
+        return Ok(None);
+    }
+    Ok(Some(value.parse::<u32>()?))
+}
+
+fn requested_buffer_frames() -> Result<Option<u32>, Box<dyn Error>> {
+    let Some(value) = std::env::args().nth(2) else {
+        return Ok(None);
+    };
+    if value == "default" || value.starts_with("--") {
         return Ok(None);
     }
     Ok(Some(value.parse::<u32>()?))

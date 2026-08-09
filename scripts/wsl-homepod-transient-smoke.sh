@@ -74,12 +74,7 @@ if ! grep -q "\\[STATUS\\] connected" "${stderr_log}" "${stdout_log}" 2>/dev/nul
   exit 1
 fi
 
-{
-  echo "START_UNIX_MS=0"
-  echo "ACTION=START"
-} >"${cmdpipe}" &
-
-python3 - "${duration_seconds}" >"${audio_pipe}" <<'PY'
+python3 - "${duration_seconds}" >"${audio_pipe}" <<'PY' &
 import math
 import struct
 import sys
@@ -94,6 +89,25 @@ for i in range(frames):
     sample = int(math.sin(2.0 * math.pi * frequency * i / sample_rate) * amplitude * 32767)
     sys.stdout.buffer.write(struct.pack("<hh", sample, sample))
 PY
+audio_pid="$!"
+
+for _ in {1..100}; do
+  if grep -q "\\[STATUS\\] audio buffered_ms=" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "${backend_pid}" 2>/dev/null; then
+    echo "Backend exited before buffering audio"
+    cat "${stderr_log}" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+{
+  echo "START_UNIX_MS=0"
+  echo "ACTION=START"
+} >"${cmdpipe}" &
+wait "${audio_pid}" || true
 
 sleep 1
 echo "Smoke test complete. Check whether the HomePod played a 440 Hz tone."

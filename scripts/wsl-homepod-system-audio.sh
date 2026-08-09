@@ -4,6 +4,7 @@ set -euo pipefail
 homepod_ip="${1:-192.168.50.237}"
 sample_rate="${2:-44100}"
 latency_ms="${3:-500}"
+capture_buffer_frames="${4:-default}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${root_dir}/work/backend/cliairplay-linux-x86_64"
 capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
@@ -50,6 +51,7 @@ trap cleanup EXIT
 echo "Streaming Windows system audio to HomePod ${homepod_ip}"
 echo "PCM: ${sample_rate} Hz stereo s16le"
 echo "Requested AirPlay latency: ${latency_ms} ms"
+echo "Requested capture buffer frames: ${capture_buffer_frames}"
 echo "Press Ctrl+C to stop."
 echo "stdout: ${stdout_log}"
 echo "stderr: ${stderr_log}"
@@ -89,12 +91,36 @@ if ! grep -q "\\[STATUS\\] connected" "${stderr_log}" "${stdout_log}" 2>/dev/nul
   exit 1
 fi
 
+"${capture_exe}" "${sample_rate}" "${capture_buffer_frames}" 2>"${capture_log}" >"${audio_pipe}" &
+capture_pid="$!"
+
+for _ in {1..100}; do
+  if grep -q "\\[STATUS\\] audio buffered_ms=" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "${backend_pid}" 2>/dev/null; then
+    echo "Backend exited before buffering audio"
+    cat "${stderr_log}" >&2
+    exit 1
+  fi
+  if ! kill -0 "${capture_pid}" 2>/dev/null; then
+    echo "Capture exited before backend buffered audio"
+    cat "${capture_log}" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+if ! grep -q "\\[STATUS\\] audio buffered_ms=" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
+  echo "Timed out waiting for [STATUS] audio buffered_ms"
+  cat "${stderr_log}" >&2
+  cat "${capture_log}" >&2
+  exit 1
+fi
+
 {
   echo "START_UNIX_MS=0"
   echo "ACTION=START"
 } >"${cmdpipe}" &
-
-"${capture_exe}" "${sample_rate}" 2>"${capture_log}" >"${audio_pipe}" &
-capture_pid="$!"
 
 wait "${backend_pid}"
