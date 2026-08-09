@@ -83,6 +83,45 @@ impl AirplayCliBackend {
         }
         Ok(())
     }
+
+    fn pair_args(&self, device: &AirPlayDevice) -> Vec<String> {
+        vec![
+            "--pair-setup".to_string(),
+            device.address.to_string(),
+            "--port".to_string(),
+            device.port.to_string(),
+            "--dacp".to_string(),
+            self.config.dacp_id.clone(),
+        ]
+    }
+
+    fn connect_args(
+        &self,
+        device: &AirPlayDevice,
+        credentials: &str,
+        cmdpipe: &Path,
+        format: PcmFormat,
+    ) -> Vec<String> {
+        vec![
+            "--protocol".to_string(),
+            "airplay2".to_string(),
+            "--port".to_string(),
+            device.port.to_string(),
+            "--auth".to_string(),
+            credentials.to_string(),
+            "--dacp".to_string(),
+            self.config.dacp_id.clone(),
+            "--cmdpipe".to_string(),
+            cmdpipe.display().to_string(),
+            "--samplerate".to_string(),
+            format.sample_rate_hz.to_string(),
+            "--bitdepth".to_string(),
+            format.bits_per_sample.to_string(),
+            "--channels".to_string(),
+            format.channels.to_string(),
+            device.address.to_string(),
+        ]
+    }
 }
 
 fn safe_path_stem(device_id: &DeviceId) -> String {
@@ -173,12 +212,7 @@ impl AirPlayBackend for AirplayCliBackend {
 
         let credential_file = self.credential_file(&device.id);
         let output = Command::new(&self.config.executable)
-            .arg("--pair-setup")
-            .arg(device.address.to_string())
-            .arg("--port")
-            .arg(device.port.to_string())
-            .arg("--dacp")
-            .arg(&self.config.dacp_id)
+            .args(self.pair_args(device))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .output()?;
@@ -219,23 +253,7 @@ impl AirPlayBackend for AirplayCliBackend {
         let cmdpipe = self.cmdpipe_file(&device.id);
 
         let mut child = Command::new(&self.config.executable)
-            .arg("--protocol")
-            .arg("airplay2")
-            .arg("--port")
-            .arg(device.port.to_string())
-            .arg("--auth")
-            .arg(credentials)
-            .arg("--dacp")
-            .arg(&self.config.dacp_id)
-            .arg("--cmdpipe")
-            .arg(&cmdpipe)
-            .arg("--samplerate")
-            .arg(format.sample_rate_hz.to_string())
-            .arg("--bitdepth")
-            .arg(format.bits_per_sample.to_string())
-            .arg("--channels")
-            .arg(format.channels.to_string())
-            .arg(device.address.to_string())
+            .args(self.connect_args(device, &credentials, &cmdpipe, format))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -310,12 +328,30 @@ impl Drop for AirplayCliSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use airplay_core::DeviceKind;
+    use std::net::IpAddr;
+    use std::time::SystemTime;
+
+    fn backend() -> Result<AirplayCliBackend, Box<dyn std::error::Error>> {
+        let config =
+            AirplayCliConfig::new("airplay-cli.exe", "credentials", "cmdpipes", "openpod-dacp")?;
+        Ok(AirplayCliBackend::new(config))
+    }
+
+    fn device() -> Result<AirPlayDevice, Box<dyn std::error::Error>> {
+        Ok(AirPlayDevice {
+            id: DeviceId::new("Living Room/HomePod")?,
+            name: "Living Room".to_string(),
+            kind: DeviceKind::HomePodMini,
+            address: "192.168.1.50".parse::<IpAddr>()?,
+            port: 7000,
+            last_seen: SystemTime::UNIX_EPOCH,
+        })
+    }
 
     #[test]
     fn credential_file_sanitizes_device_id() -> Result<(), Box<dyn std::error::Error>> {
-        let config =
-            AirplayCliConfig::new("airplay-cli.exe", "credentials", "cmdpipes", "openpod-dacp")?;
-        let backend = AirplayCliBackend::new(config);
+        let backend = backend()?;
         let id = DeviceId::new("Living Room/HomePod")?;
 
         assert_eq!(
@@ -330,6 +366,54 @@ mod tests {
         let output = "Pairing complete\nCREDENTIALS: abc123\n";
 
         assert_eq!(extract_credentials(output)?, "abc123");
+        Ok(())
+    }
+
+    #[test]
+    fn pair_args_match_airplay_cli_contract() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            backend()?.pair_args(&device()?),
+            vec![
+                "--pair-setup",
+                "192.168.1.50",
+                "--port",
+                "7000",
+                "--dacp",
+                "openpod-dacp"
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn connect_args_match_airplay_cli_contract() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            backend()?.connect_args(
+                &device()?,
+                "abc123",
+                Path::new("cmdpipes/Living_Room_HomePod.cmdpipe"),
+                PcmFormat::S16LE_44100_STEREO,
+            ),
+            vec![
+                "--protocol",
+                "airplay2",
+                "--port",
+                "7000",
+                "--auth",
+                "abc123",
+                "--dacp",
+                "openpod-dacp",
+                "--cmdpipe",
+                "cmdpipes/Living_Room_HomePod.cmdpipe",
+                "--samplerate",
+                "44100",
+                "--bitdepth",
+                "16",
+                "--channels",
+                "2",
+                "192.168.1.50",
+            ]
+        );
         Ok(())
     }
 }
