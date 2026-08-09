@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 airplay-backend = { path = "../airplay-backend" }
+cpal = "0.16.0"
 
 [lints]
 workspace = true
