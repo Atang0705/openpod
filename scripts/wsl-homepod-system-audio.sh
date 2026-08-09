@@ -3,10 +3,12 @@ set -euo pipefail
 
 homepod_ip="${1:-192.168.50.237}"
 sample_rate="${2:-44100}"
+latency_ms="${3:-500}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${root_dir}/work/backend/cliairplay-linux-x86_64"
 capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
 cmdpipe="/tmp/openpod-homepod.cmdpipe"
+audio_pipe="/tmp/openpod-homepod-system.pcm"
 log_dir="${root_dir}/work/test-runs"
 run_id="$(date +%Y%m%d-%H%M%S)"
 stdout_log="${log_dir}/homepod-system-${run_id}.stdout.log"
@@ -24,37 +26,75 @@ if [[ ! -f "${capture_exe}" ]]; then
 fi
 
 rm -f "${cmdpipe}"
+rm -f "${audio_pipe}"
 mkfifo "${cmdpipe}"
+mkfifo "${audio_pipe}"
+exec 3<>"${audio_pipe}"
 
 cleanup() {
+  if [[ -n "${capture_pid:-}" ]] && kill -0 "${capture_pid}" 2>/dev/null; then
+    kill "${capture_pid}" 2>/dev/null || true
+  fi
+  if [[ -n "${backend_pid:-}" ]] && kill -0 "${backend_pid}" 2>/dev/null; then
+    kill "${backend_pid}" 2>/dev/null || true
+  fi
   {
     echo "ACTION=DISCONNECT"
   } >"${cmdpipe}" 2>/dev/null || true
+  exec 3>&- || true
   rm -f "${cmdpipe}"
+  rm -f "${audio_pipe}"
 }
 trap cleanup EXIT
 
 echo "Streaming Windows system audio to HomePod ${homepod_ip}"
+echo "PCM: ${sample_rate} Hz stereo s16le"
+echo "Requested AirPlay latency: ${latency_ms} ms"
 echo "Press Ctrl+C to stop."
 echo "stdout: ${stdout_log}"
 echo "stderr: ${stderr_log}"
 echo "capture: ${capture_log}"
 
-{
-  sleep 5
-  echo "START_UNIX_MS=0"
-  echo "ACTION=START"
-} >"${cmdpipe}" &
-
-"${capture_exe}" "${sample_rate}" 2>"${capture_log}" | "${backend}" \
+"${backend}" \
   --protocol airplay2 \
   --ap2-native \
   --port 7000 \
+  --latency "${latency_ms}" \
   --dacp openpod-test-001 \
   --cmdpipe "${cmdpipe}" \
   --samplerate "${sample_rate}" \
   --bitdepth 16 \
   --channels 2 \
   "${homepod_ip}" \
+  <"${audio_pipe}" \
   >"${stdout_log}" \
-  2>"${stderr_log}"
+  2>"${stderr_log}" &
+backend_pid="$!"
+
+for _ in {1..100}; do
+  if grep -q "\\[STATUS\\] connected" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
+    break
+  fi
+  if ! kill -0 "${backend_pid}" 2>/dev/null; then
+    echo "Backend exited before connecting"
+    cat "${stderr_log}" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+if ! grep -q "\\[STATUS\\] connected" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
+  echo "Timed out waiting for [STATUS] connected"
+  cat "${stderr_log}" >&2
+  exit 1
+fi
+
+{
+  echo "START_UNIX_MS=0"
+  echo "ACTION=START"
+} >"${cmdpipe}" &
+
+"${capture_exe}" "${sample_rate}" 2>"${capture_log}" >"${audio_pipe}" &
+capture_pid="$!"
+
+wait "${backend_pid}"

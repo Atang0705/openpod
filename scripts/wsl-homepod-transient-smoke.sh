@@ -3,6 +3,7 @@ set -euo pipefail
 
 homepod_ip="${1:-192.168.50.237}"
 duration_seconds="${2:-20}"
+latency_ms="${3:-500}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${root_dir}/work/backend/cliairplay-linux-x86_64"
 cmdpipe="/tmp/openpod-homepod.cmdpipe"
@@ -35,6 +36,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Starting cliairplay transient AirPlay 2 session to ${homepod_ip}"
+echo "Requested AirPlay latency: ${latency_ms} ms"
 echo "stdout: ${stdout_log}"
 echo "stderr: ${stderr_log}"
 
@@ -42,6 +44,7 @@ echo "stderr: ${stderr_log}"
   --protocol airplay2 \
   --ap2-native \
   --port 7000 \
+  --latency "${latency_ms}" \
   --dacp openpod-test-001 \
   --cmdpipe "${cmdpipe}" \
   --samplerate 44100 \
