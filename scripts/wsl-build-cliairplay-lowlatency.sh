@@ -7,11 +7,12 @@ pacing_buffer_ms="${3:-750}"
 ref="${4:-v0.4.12}"
 
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-src_dir="${root_dir}/work/vendor/airplay-cli-lowlatency-${cold_lead_ms}"
+src_root="${OPENPOD_WSL_BUILD_ROOT:-${HOME}/.cache/openpod}"
+src_dir="${src_root}/airplay-cli-lowlatency-${cold_lead_ms}"
 out_dir="${root_dir}/work/backend"
 out_bin="${out_dir}/cliairplay-lowlatency-${cold_lead_ms}ms"
 
-mkdir -p "${root_dir}/work/vendor" "${out_dir}"
+mkdir -p "${src_root}" "${out_dir}"
 
 if [[ ! -d "${src_dir}/.git" ]]; then
   git clone --recursive https://github.com/music-assistant/airplay-cli.git "${src_dir}"

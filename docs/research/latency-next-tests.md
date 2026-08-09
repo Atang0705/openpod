@@ -23,6 +23,17 @@ chmod +x scripts/wsl-build-cliairplay-lowlatency.sh
 ./scripts/wsl-build-cliairplay-lowlatency.sh 500 250 750 v0.4.12
 ```
 
+The script clones and builds upstream source under WSL's Linux filesystem by
+default:
+
+```bash
+~/.cache/openpod/airplay-cli-lowlatency-500
+```
+
+This is intentional. Cloning under `/mnt/c/...` can fail with `.git/config.lock`
+`Operation not permitted` because Git tries to chmod lock files on the Windows
+mounted filesystem.
+
 If WSL lacks build tools:
 
 ```bash
