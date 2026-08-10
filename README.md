@@ -18,7 +18,32 @@ The project skeleton is in place with:
 - An `airplay-cli` sidecar adapter scaffold.
 - Audio capture interfaces for WASAPI implementation work.
 - Diagnostics events and redaction helpers.
-- Tauri app placeholder.
+- A desktop wrapper command that persists streaming parameters and launches the WSL HomePod pipeline.
+
+## Desktop MVP
+
+Build the wrapper:
+
+```powershell
+C:\Users\eric7\.cargo\bin\cargo.exe build -p openpod-desktop
+```
+
+Initialize and inspect settings:
+
+```powershell
+.\target\debug\openpod-desktop.exe init
+.\target\debug\openpod-desktop.exe show
+```
+
+Set the currently proven low-latency backend and start streaming:
+
+```powershell
+.\target\debug\openpod-desktop.exe set cliairplay_bin C:\Users\eric7\Documents\Codex\2026-08-09\files-mentioned-by-the-user-openpod\work\backend\cliairplay-lowlatency-500ms
+.\target\debug\openpod-desktop.exe set latency_ms 500
+.\target\debug\openpod-desktop.exe start
+```
+
+Configurable MVP settings are `homepod_ip`, `homepod_port`, `sample_rate_hz`, `latency_ms`, `capture_buffer_frames`, `dacp_id`, `cliairplay_bin`, and `project_root`.
 
 ## Backend Note
 

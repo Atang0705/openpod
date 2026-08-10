@@ -5,8 +5,10 @@ homepod_ip="${1:-192.168.50.237}"
 sample_rate="${2:-44100}"
 latency_ms="${3:-500}"
 capture_buffer_frames="${4:-default}"
+homepod_port="${OPENPOD_HOMEPOD_PORT:-7000}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${CLIAIRPLAY_BIN:-${root_dir}/work/backend/cliairplay-linux-x86_64}"
+dacp_id="${OPENPOD_DACP_ID:-openpod-test-001}"
 capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
 cmdpipe="/tmp/openpod-homepod.cmdpipe"
 audio_pipe="/tmp/openpod-homepod-system.pcm"
@@ -49,9 +51,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Streaming Windows system audio to HomePod ${homepod_ip}"
+echo "HomePod port: ${homepod_port}"
 echo "PCM: ${sample_rate} Hz stereo s16le"
 echo "Requested AirPlay latency: ${latency_ms} ms"
 echo "Requested capture buffer frames: ${capture_buffer_frames}"
+echo "DACP id: ${dacp_id}"
 echo "Backend: ${backend}"
 echo "Press Ctrl+C to stop."
 echo "stdout: ${stdout_log}"
@@ -61,9 +65,9 @@ echo "capture: ${capture_log}"
 "${backend}" \
   --protocol airplay2 \
   --ap2-native \
-  --port 7000 \
+  --port "${homepod_port}" \
   --latency "${latency_ms}" \
-  --dacp openpod-test-001 \
+  --dacp "${dacp_id}" \
   --cmdpipe "${cmdpipe}" \
   --samplerate "${sample_rate}" \
   --bitdepth 16 \
