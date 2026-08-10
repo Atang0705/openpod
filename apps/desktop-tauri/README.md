@@ -45,3 +45,23 @@ Print the WSL command without running it:
 ```powershell
 .\target\debug\openpod-desktop.exe command
 ```
+
+## From WSL
+
+Use POSIX paths in WSL. Do not run PowerShell-style paths like `.\target\debug\openpod-desktop.exe`; bash treats `\` as an escape character.
+
+Recommended WSL wrapper:
+
+```bash
+./scripts/wsl-openpod-desktop.sh init
+./scripts/wsl-openpod-desktop.sh show
+./scripts/wsl-openpod-desktop.sh set latency_ms 500
+./scripts/wsl-openpod-desktop.sh command
+./scripts/wsl-openpod-desktop.sh start
+```
+
+Direct WSL path, if needed:
+
+```bash
+./target/debug/openpod-desktop.exe show
+```

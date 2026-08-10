@@ -45,6 +45,13 @@ Set the currently proven low-latency backend and start streaming:
 
 Configurable MVP settings are `homepod_ip`, `homepod_port`, `sample_rate_hz`, `latency_ms`, `capture_buffer_frames`, `dacp_id`, `cliairplay_bin`, and `project_root`.
 
+From WSL, use the wrapper script instead of PowerShell path syntax:
+
+```bash
+./scripts/wsl-openpod-desktop.sh show
+./scripts/wsl-openpod-desktop.sh start
+```
+
 ## Backend Note
 
 The original MVP spec referenced `cliairplay`. That project is archived, so the MVP spike now targets `music-assistant/airplay-cli`.
