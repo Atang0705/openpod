@@ -52,6 +52,14 @@ From WSL, use the wrapper script instead of PowerShell path syntax:
 ./scripts/wsl-openpod-desktop.sh start
 ```
 
+Launch the graphical control panel from Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\OpenPod-Gui.ps1
+```
+
+You can also double-click `scripts\OpenPod-Gui.cmd`.
+
 ## Backend Note
 
 The original MVP spec referenced `cliairplay`. That project is archived, so the MVP spike now targets `music-assistant/airplay-cli`.

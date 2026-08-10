@@ -65,3 +65,19 @@ Direct WSL path, if needed:
 ```bash
 ./target/debug/openpod-desktop.exe show
 ```
+
+## Graphical Wrapper
+
+Launch the Windows Forms control panel from PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\OpenPod-Gui.ps1
+```
+
+Or double-click:
+
+```text
+scripts\OpenPod-Gui.cmd
+```
+
+The GUI edits the same settings as `openpod-desktop.exe`, starts streaming in the background, sends `ACTION=DISCONNECT` when stopping, and can show the exact WSL command for diagnostics.

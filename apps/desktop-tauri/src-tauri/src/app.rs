@@ -202,6 +202,16 @@ impl AppSettings {
             args: vec!["bash".to_string(), "-lc".to_string(), bash],
         }
     }
+
+    /// Builds the WSL command that gracefully disconnects the active stream.
+    pub fn wsl_stop(&self) -> WslLaunch {
+        let bash = "if [[ -p /tmp/openpod-homepod.cmdpipe ]]; then printf 'ACTION=DISCONNECT\\n' > /tmp/openpod-homepod.cmdpipe; else echo 'OpenPod command pipe is not active' >&2; exit 2; fi";
+
+        WslLaunch {
+            program: "wsl".to_string(),
+            args: vec!["bash".to_string(), "-lc".to_string(), bash.to_string()],
+        }
+    }
 }
 
 /// Capture buffer setting.
@@ -386,6 +396,17 @@ mod tests {
         assert!(launch.args[2].contains("OPENPOD_HOMEPOD_PORT='7000'"));
         assert!(launch.args[2].contains("192.168.50.237"));
         assert!(launch.args[2].contains("500"));
+        Ok(())
+    }
+
+    #[test]
+    fn builds_wsl_stop_command() -> Result<(), Box<dyn std::error::Error>> {
+        let settings = AppSettings::defaults(PathBuf::from("C:/repo"))?;
+        let launch = settings.wsl_stop();
+
+        assert_eq!(launch.program, "wsl");
+        assert!(launch.args[2].contains("ACTION=DISCONNECT"));
+        assert!(launch.args[2].contains("/tmp/openpod-homepod.cmdpipe"));
         Ok(())
     }
 }

@@ -51,12 +51,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let settings = load_or_create_settings(&settings_path)?;
             start_streaming(&settings, detach)?;
         }
+        "stop" => {
+            let settings = load_or_create_settings(&settings_path)?;
+            stop_streaming(&settings)?;
+        }
         "help" | "-h" | "--help" => print_help(),
         _ => {
             return Err(format!("unknown command: {command}").into());
         }
     }
 
+    Ok(())
+}
+
+fn stop_streaming(settings: &AppSettings) -> Result<(), Box<dyn std::error::Error>> {
+    let launch = settings.wsl_stop();
+    let status = Command::new(&launch.program).args(&launch.args).status()?;
+
+    if !status.success() {
+        return Err(format!("stop command exited with {status}").into());
+    }
+
+    println!("Stop requested.");
     Ok(())
 }
 
@@ -124,6 +140,7 @@ Usage:\n\
   openpod-desktop set <key> <value> [--config <path>]\n\
   openpod-desktop command [--config <path>]\n\
   openpod-desktop start [--detach] [--config <path>]\n\
+  openpod-desktop stop [--config <path>]\n\
 \n\
 Settings keys:\n\
   homepod_ip, homepod_port, sample_rate_hz, latency_ms,\n\
