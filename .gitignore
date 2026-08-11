@@ -1,6 +1,7 @@
 /target/
 /**/target/
 /outputs/
+/dist/
 /work/
 /.idea/
 /.vscode/

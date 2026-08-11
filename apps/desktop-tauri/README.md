@@ -81,3 +81,13 @@ scripts\OpenPod-Gui.cmd
 ```
 
 The GUI edits the same settings as `openpod-desktop.exe`, starts streaming in the background, sends `ACTION=DISCONNECT` when stopping, and can show the exact WSL command for diagnostics.
+
+## Portable ZIP
+
+Create the unsigned portable preview package:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-PortableZip.ps1
+```
+
+The portable package keeps settings, backend artifacts, and logs inside the extracted folder. It does not bundle the GPL AirPlay backend binary or source; the GUI's `Prepare Backend` action builds it locally after user confirmation.

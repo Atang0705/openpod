@@ -60,6 +60,20 @@ powershell -ExecutionPolicy Bypass -File .\scripts\OpenPod-Gui.ps1
 
 You can also double-click `scripts\OpenPod-Gui.cmd`.
 
+## Portable Preview Packaging
+
+OpenPod MVP is packaged as an unsigned portable ZIP for Windows 11 + WSL2 Ubuntu. The ZIP includes OpenPod's own Windows binaries, but it does not include the GPL-licensed AirPlay backend binary or source. Users prepare that backend locally from the GUI.
+
+Build a portable ZIP from a development checkout:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Build-PortableZip.ps1
+```
+
+The package is written to `dist\OpenPod-0.1.0-preview-portable.zip`.
+
+See the bilingual user guide: [docs/portable-zip-guide.md](docs/portable-zip-guide.md).
+
 ## Backend Note
 
 The original MVP spec referenced `cliairplay`. That project is archived, so the MVP spike now targets `music-assistant/airplay-cli`.

@@ -55,7 +55,7 @@ impl AppSettings {
         let mut settings = Self::defaults(project_root)?;
 
         for (line_number, raw_line) in text.lines().enumerate() {
-            let line = raw_line.trim();
+            let line = raw_line.trim().trim_start_matches('\u{feff}');
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
@@ -286,16 +286,16 @@ pub fn default_settings_path() -> PathBuf {
 
 /// Finds the project root from current directory or the executable path.
 pub fn discover_project_root() -> Result<PathBuf, AppError> {
-    if let Ok(current_dir) = env::current_dir() {
-        if looks_like_project_root(&current_dir) {
-            return Ok(current_dir);
-        }
-    }
     if let Ok(exe) = env::current_exe() {
         for ancestor in exe.ancestors() {
             if looks_like_project_root(ancestor) {
                 return Ok(ancestor.to_path_buf());
             }
+        }
+    }
+    if let Ok(current_dir) = env::current_dir() {
+        if looks_like_project_root(&current_dir) {
+            return Ok(current_dir);
         }
     }
     env::current_dir().map_err(AppError::Io)
@@ -324,7 +324,8 @@ pub fn save_settings(path: &Path, settings: &AppSettings) -> Result<(), AppError
 }
 
 fn looks_like_project_root(path: &Path) -> bool {
-    path.join("scripts/wsl-homepod-system-audio.sh").is_file() && path.join("Cargo.toml").is_file()
+    path.join("scripts/wsl-homepod-system-audio.sh").is_file()
+        && (path.join("Cargo.toml").is_file() || path.join("bin/openpod-desktop.exe").is_file())
 }
 
 fn parse_u32(key: &str, value: &str) -> Result<u32, AppError> {
@@ -380,6 +381,17 @@ mod tests {
         let result = AppSettings::from_kv_text(PathBuf::from("C:/repo"), "unknown=value\n");
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn accepts_utf8_bom_in_settings_file() -> Result<(), Box<dyn std::error::Error>> {
+        let settings = AppSettings::from_kv_text(
+            PathBuf::from("C:/repo"),
+            "\u{feff}latency_ms=450\nhomepod_ip=192.168.50.237\n",
+        )?;
+
+        assert_eq!(settings.latency_ms, 450);
+        Ok(())
     }
 
     #[test]

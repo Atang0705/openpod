@@ -9,10 +9,13 @@ homepod_port="${OPENPOD_HOMEPOD_PORT:-7000}"
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${CLIAIRPLAY_BIN:-${root_dir}/work/backend/cliairplay-linux-x86_64}"
 dacp_id="${OPENPOD_DACP_ID:-openpod-test-001}"
-capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
+capture_exe="${OPENPOD_CAPTURE_EXE:-${root_dir}/bin/openpod-capture-stdout.exe}"
+if [[ ! -f "${capture_exe}" && -f "${root_dir}/target/debug/openpod-capture-stdout.exe" ]]; then
+  capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
+fi
 cmdpipe="/tmp/openpod-homepod.cmdpipe"
 audio_pipe="/tmp/openpod-homepod-system.pcm"
-log_dir="${root_dir}/work/test-runs"
+log_dir="${OPENPOD_LOG_DIR:-${root_dir}/work/logs}"
 run_id="$(date +%Y%m%d-%H%M%S)"
 stdout_log="${log_dir}/homepod-system-${run_id}.stdout.log"
 stderr_log="${log_dir}/homepod-system-${run_id}.stderr.log"
@@ -23,7 +26,8 @@ chmod +x "${backend}"
 
 if [[ ! -f "${capture_exe}" ]]; then
   echo "Missing capture binary: ${capture_exe}" >&2
-  echo "Build it from Windows PowerShell first:" >&2
+  echo "Portable builds expect bin/openpod-capture-stdout.exe." >&2
+  echo "Development builds can create it with:" >&2
   echo "  C:\\Users\\eric7\\.cargo\\bin\\cargo.exe build -p audio-capture --bin openpod-capture-stdout" >&2
   exit 1
 fi
