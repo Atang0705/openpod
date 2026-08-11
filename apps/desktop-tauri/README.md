@@ -9,7 +9,7 @@ The current MVP is a Windows command app that persists the HomePod streaming set
 Build the desktop wrapper:
 
 ```powershell
-C:\Users\eric7\.cargo\bin\cargo.exe build -p openpod-desktop
+cargo build -p openpod-desktop
 ```
 
 Create the default settings file:
@@ -31,7 +31,7 @@ Update the tunable streaming parameters:
 .\target\debug\openpod-desktop.exe set sample_rate_hz 44100
 .\target\debug\openpod-desktop.exe set latency_ms 500
 .\target\debug\openpod-desktop.exe set capture_buffer_frames default
-.\target\debug\openpod-desktop.exe set cliairplay_bin C:\Users\eric7\Documents\Codex\2026-08-09\files-mentioned-by-the-user-openpod\work\backend\cliairplay-lowlatency-500ms
+.\target\debug\openpod-desktop.exe set cliairplay_bin .\work\backend\cliairplay-lowlatency-500ms
 ```
 
 Start streaming:

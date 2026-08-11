@@ -25,7 +25,7 @@ The project skeleton is in place with:
 Build the wrapper:
 
 ```powershell
-C:\Users\eric7\.cargo\bin\cargo.exe build -p openpod-desktop
+cargo build -p openpod-desktop
 ```
 
 Initialize and inspect settings:
@@ -38,7 +38,7 @@ Initialize and inspect settings:
 Set the currently proven low-latency backend and start streaming:
 
 ```powershell
-.\target\debug\openpod-desktop.exe set cliairplay_bin C:\Users\eric7\Documents\Codex\2026-08-09\files-mentioned-by-the-user-openpod\work\backend\cliairplay-lowlatency-500ms
+.\target\debug\openpod-desktop.exe set cliairplay_bin .\work\backend\cliairplay-lowlatency-500ms
 .\target\debug\openpod-desktop.exe set latency_ms 500
 .\target\debug\openpod-desktop.exe start
 ```

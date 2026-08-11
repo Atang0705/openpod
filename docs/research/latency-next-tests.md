@@ -18,7 +18,7 @@ The dominant delay is likely inside `cliairplay` native AP2 scheduling, especial
 Build a low-latency experimental `cliairplay` inside WSL:
 
 ```bash
-cd /mnt/c/Users/eric7/Documents/Codex/2026-08-09/files-mentioned-by-the-user-openpod
+cd /path/to/openpod
 chmod +x scripts/wsl-build-cliairplay-lowlatency.sh
 ./scripts/wsl-build-cliairplay-lowlatency.sh 500 250 750 v0.4.12
 ```
