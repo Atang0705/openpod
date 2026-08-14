@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 中文說明：
+# 此腳本在 WSL 內執行，負責把 Windows system audio 串到 HomePod。
+# 管線是：
+#   openpod-capture-stdout.exe -> FIFO -> patched cliairplay -> HomePod
+# Windows GUI/CLI 只負責啟動這個腳本與傳入參數。
+
 homepod_ip="${1:-192.168.50.237}"
 sample_rate="${2:-44100}"
 latency_ms="${3:-500}"
@@ -10,6 +16,7 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 backend="${CLIAIRPLAY_BIN:-${root_dir}/work/backend/cliairplay-linux-x86_64}"
 dacp_id="${OPENPOD_DACP_ID:-openpod-test-001}"
 capture_exe="${OPENPOD_CAPTURE_EXE:-${root_dir}/bin/openpod-capture-stdout.exe}"
+# portable ZIP 使用 bin/openpod-capture-stdout.exe；開發環境則退回 target/debug。
 if [[ ! -f "${capture_exe}" && -f "${root_dir}/target/debug/openpod-capture-stdout.exe" ]]; then
   capture_exe="${root_dir}/target/debug/openpod-capture-stdout.exe"
 fi
@@ -24,6 +31,7 @@ capture_log="${log_dir}/homepod-system-${run_id}.capture.log"
 mkdir -p "${log_dir}"
 chmod +x "${backend}"
 
+# 缺 capture binary 時直接中止，避免 cliairplay 啟動後沒有音訊輸入。
 if [[ ! -f "${capture_exe}" ]]; then
   echo "Missing capture binary: ${capture_exe}" >&2
   echo "Portable builds expect bin/openpod-capture-stdout.exe." >&2
@@ -39,6 +47,8 @@ mkfifo "${audio_pipe}"
 exec 3<>"${audio_pipe}"
 
 cleanup() {
+  # 結束時停止 capture/backend，送出 DISCONNECT，並清除 FIFO。
+  # 這讓 Ctrl+C、GUI Stop、錯誤退出都走同一套清理流程。
   if [[ -n "${capture_pid:-}" ]] && kill -0 "${capture_pid}" 2>/dev/null; then
     kill "${capture_pid}" 2>/dev/null || true
   fi
@@ -82,6 +92,7 @@ echo "capture: ${capture_log}"
   2>"${stderr_log}" &
 backend_pid="$!"
 
+# 等 backend 宣告 connected，再開始餵 Windows system audio。
 for _ in {1..100}; do
   if grep -q "\\[STATUS\\] connected" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
     break
@@ -103,6 +114,7 @@ fi
 "${capture_exe}" "${sample_rate}" "${capture_buffer_frames}" 2>"${capture_log}" >"${audio_pipe}" &
 capture_pid="$!"
 
+# 等 backend 收到第一批音訊並回報 buffered_ms，再送 START。
 for _ in {1..100}; do
   if grep -q "\\[STATUS\\] audio buffered_ms=" "${stderr_log}" "${stdout_log}" 2>/dev/null; then
     break
@@ -128,6 +140,7 @@ if ! grep -q "\\[STATUS\\] audio buffered_ms=" "${stderr_log}" "${stdout_log}" 2
 fi
 
 {
+  # START_UNIX_MS=0 表示要求 backend 使用最早可行播放時間。
   echo "START_UNIX_MS=0"
   echo "ACTION=START"
 } >"${cmdpipe}" &

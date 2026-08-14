@@ -1,4 +1,12 @@
 //! Settings and launch model for the OpenPod desktop wrapper.
+//!
+//! 中文說明：
+//! 這個模組是 OpenPod 桌面包裝層的「設定與命令產生核心」。
+//! 它負責：
+//! 1. 定義 HomePod 連線與音訊串流參數。
+//! 2. 讀寫 portable/開發環境共用的 key=value 設定檔。
+//! 3. 把 Windows 路徑轉成 WSL 可讀的 `/mnt/<drive>/...` 路徑。
+//! 4. 組出啟動與停止 WSL 串流所需的命令。
 
 use std::collections::BTreeMap;
 use std::env;
@@ -36,6 +44,8 @@ pub struct AppSettings {
 impl AppSettings {
     /// Creates settings matching the current proven HomePod test path.
     pub fn defaults(project_root: PathBuf) -> Result<Self, AppError> {
+        // 預設值採用目前實測可播放的低延遲路徑：
+        // 44.1 kHz stereo s16le、latency 500 ms、patched backend 放在 work/backend。
         Ok(Self {
             homepod_ip: "192.168.50.237".parse().map_err(|error| {
                 AppError::InvalidConfig(format!("default HomePod IP is invalid: {error}"))
@@ -52,9 +62,12 @@ impl AppSettings {
 
     /// Loads settings from key-value text. Missing keys keep default values.
     pub fn from_kv_text(project_root: PathBuf, text: &str) -> Result<Self, AppError> {
+        // portable ZIP 的 settings.properties 是純文字 key=value。
+        // 缺少的 key 會保留 defaults，讓舊版設定檔仍能向前相容。
         let mut settings = Self::defaults(project_root)?;
 
         for (line_number, raw_line) in text.lines().enumerate() {
+            // Windows PowerShell 可能產生 UTF-8 BOM；這裡容忍 BOM，避免第一個 key 解析失敗。
             let line = raw_line.trim().trim_start_matches('\u{feff}');
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -74,6 +87,7 @@ impl AppSettings {
 
     /// Serializes settings as stable key-value text.
     pub fn to_kv_text(&self) -> String {
+        // BTreeMap 讓輸出 key 排序穩定，方便 diff、手動檢查與 GUI 讀取。
         let mut values = BTreeMap::new();
         values.insert("homepod_ip", self.homepod_ip.to_string());
         values.insert("homepod_port", self.homepod_port.to_string());
@@ -101,6 +115,7 @@ impl AppSettings {
 
     /// Applies one setting value.
     pub fn set_value(&mut self, key: &str, value: &str) -> Result<(), AppError> {
+        // 所有 GUI/CLI 設定更新都經過這裡，避免不同入口有不同驗證規則。
         match key {
             "homepod_ip" => {
                 self.homepod_ip = value.parse().map_err(|error| {
@@ -143,6 +158,7 @@ impl AppSettings {
 
     /// Validates user-editable settings.
     pub fn validate(&self) -> Result<(), AppError> {
+        // MVP 只做必要的本地檢查；HomePod 是否可連線交給 PowerShell 環境檢查腳本。
         if self.homepod_port == 0 {
             return Err(AppError::InvalidConfig(
                 "homepod_port must be greater than 0".to_string(),
@@ -168,6 +184,8 @@ impl AppSettings {
 
     /// Builds the WSL launch command used by the app.
     pub fn wsl_launch(&self) -> WslLaunch {
+        // 啟動命令採用 `wsl bash -lc "<script>"`。
+        // 重要參數透過環境變數與位置參數傳入，讓 bash 腳本保持可單獨測試。
         let script = self
             .project_root
             .join("scripts/wsl-homepod-system-audio.sh");
@@ -205,6 +223,8 @@ impl AppSettings {
 
     /// Builds the WSL command that gracefully disconnects the active stream.
     pub fn wsl_stop(&self) -> WslLaunch {
+        // backend 啟動時會建立 /tmp/openpod-homepod.cmdpipe。
+        // 寫入 ACTION=DISCONNECT 比直接 kill 程序更接近正常 AirPlay 斷線流程。
         let bash = "if [[ -p /tmp/openpod-homepod.cmdpipe ]]; then printf 'ACTION=DISCONNECT\\n' > /tmp/openpod-homepod.cmdpipe; else echo 'OpenPod command pipe is not active' >&2; exit 2; fi";
 
         WslLaunch {
@@ -286,6 +306,8 @@ pub fn default_settings_path() -> PathBuf {
 
 /// Finds the project root from current directory or the executable path.
 pub fn discover_project_root() -> Result<PathBuf, AppError> {
+    // portable ZIP 可能從任意工作目錄啟動，因此優先從 exe 所在位置往上找。
+    // 找不到時才退回 current_dir，支援開發期間直接 cargo run。
     if let Ok(exe) = env::current_exe() {
         for ancestor in exe.ancestors() {
             if looks_like_project_root(ancestor) {
@@ -303,6 +325,7 @@ pub fn discover_project_root() -> Result<PathBuf, AppError> {
 
 /// Reads settings from disk, creating defaults when missing.
 pub fn load_or_create_settings(path: &Path) -> Result<AppSettings, AppError> {
+    // GUI 第一次啟動時會呼叫 init/show；若設定檔不存在，這裡建立預設檔。
     let project_root = discover_project_root()?;
     if !path.exists() {
         let settings = AppSettings::defaults(project_root)?;
@@ -324,6 +347,7 @@ pub fn save_settings(path: &Path, settings: &AppSettings) -> Result<(), AppError
 }
 
 fn looks_like_project_root(path: &Path) -> bool {
+    // 開發目錄以 Cargo.toml 判斷；portable 目錄以 bin/openpod-desktop.exe 判斷。
     path.join("scripts/wsl-homepod-system-audio.sh").is_file()
         && (path.join("Cargo.toml").is_file() || path.join("bin/openpod-desktop.exe").is_file())
 }
@@ -341,6 +365,8 @@ fn parse_u16(key: &str, value: &str) -> Result<u16, AppError> {
 }
 
 fn windows_to_wsl_path(path: &Path) -> String {
+    // 將 `C:\path\to\OpenPod` 轉為 `/mnt/c/path/to/OpenPod`，
+    // 讓 WSL bash 能讀取 Windows 解壓縮目錄中的腳本與 binary。
     let raw = path.display().to_string().replace('\\', "/");
     let bytes = raw.as_bytes();
     if bytes.len() >= 3 && bytes[1] == b':' && bytes[2] == b'/' {
@@ -352,6 +378,7 @@ fn windows_to_wsl_path(path: &Path) -> String {
 }
 
 fn shell_quote(value: &str) -> String {
+    // bash 單引號 quoting：處理路徑空白與特殊字元，避免命令注入或路徑切斷。
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 

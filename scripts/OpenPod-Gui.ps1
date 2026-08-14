@@ -1,17 +1,26 @@
-param(
+﻿param(
     [string] $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
     [string] $ConfigPath
 )
 
 $ErrorActionPreference = "Stop"
 
+# 中文說明：
+# 這是 OpenPod 目前的 Windows Forms 圖形介面。它不直接播放聲音，
+# 而是負責編輯設定、顯示環境檢查結果、呼叫 openpod-desktop.exe 啟停串流，
+# 以及在使用者確認後啟動 backend 下載/編譯流程。
+
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# portable ZIP 預設把設定留在解壓縮目錄的 config/settings.properties。
+# 若開發者手動傳入 -ConfigPath，則使用指定位置。
 if (-not $ConfigPath) {
     $ConfigPath = Join-Path $ProjectRoot "config\settings.properties"
 }
 
+# 優先使用 portable ZIP 的 bin/openpod-desktop.exe；
+# 若不存在，退回開發環境的 target/debug/openpod-desktop.exe。
 $DesktopExe = Join-Path $ProjectRoot "bin\openpod-desktop.exe"
 if (-not (Test-Path -LiteralPath $DesktopExe)) {
     $DesktopExe = Join-Path $ProjectRoot "target\debug\openpod-desktop.exe"
@@ -22,12 +31,15 @@ $streamProcess = $null
 
 function Show-OpenPodError {
     param([string] $Message)
+    # 統一錯誤顯示，避免每個按鈕事件重複 MessageBox 程式碼。
     [System.Windows.Forms.MessageBox]::Show($Message, "OpenPod", "OK", "Error") | Out-Null
 }
 
 function Invoke-OpenPod {
     param([string[]] $Arguments)
 
+    # 所有 GUI 對核心控制程式的呼叫都經過這裡。
+    # 固定帶入 --config，確保 portable 模式不會寫到使用者 AppData。
     if (-not (Test-Path -LiteralPath $DesktopExe)) {
         throw "Missing desktop app. Expected bin\openpod-desktop.exe in portable builds, or target\debug\openpod-desktop.exe in development builds."
     }
@@ -41,12 +53,15 @@ function Invoke-OpenPod {
 }
 
 function Read-OpenPodSettings {
+    # init 會在設定檔不存在時建立；project_root 每次啟動都重寫成目前解壓目錄，
+    # 避免 ZIP 搬移後仍指向打包機器或舊資料夾。
     Invoke-OpenPod @("init") | Out-Null
     Invoke-OpenPod @("set", "project_root", $ProjectRoot) | Out-Null
 
     $text = Invoke-OpenPod @("show")
     $settings = @{}
 
+    # openpod-desktop show 輸出 key=value，這裡轉成 hashtable 供表單欄位使用。
     foreach ($line in ($text -split "`r?`n")) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith("#")) {
             continue
@@ -57,6 +72,8 @@ function Read-OpenPodSettings {
         }
     }
 
+    # 若 backend 路徑不是目前 ProjectRoot 底下，視為舊設定或打包機器路徑，
+    # 自動修正為 portable 目錄內的 work/backend/cliairplay-lowlatency-500ms。
     $localBackend = Join-Path $ProjectRoot "work\backend\cliairplay-lowlatency-500ms"
     if (-not $settings.ContainsKey("cliairplay_bin") -or -not $settings["cliairplay_bin"].StartsWith($ProjectRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
         Invoke-OpenPod @("set", "cliairplay_bin", $localBackend) | Out-Null
@@ -71,6 +88,7 @@ function Set-OpenPodSetting {
         [string] $Key,
         [string] $Value
     )
+    # 單一欄位儲存入口；實際驗證由 Rust AppSettings 負責。
     Invoke-OpenPod @("set", $Key, $Value) | Out-Null
 }
 
@@ -80,6 +98,7 @@ function New-Label {
         [int] $X,
         [int] $Y
     )
+    # 小型 UI helper，讓表單配置保持一致。
     $label = New-Object System.Windows.Forms.Label
     $label.Text = $Text
     $label.Location = New-Object System.Drawing.Point($X, $Y)
@@ -93,6 +112,7 @@ function New-TextBox {
         [int] $Y,
         [int] $Width = 330
     )
+    # 建立固定高度文字框；寬度依欄位需求調整。
     $box = New-Object System.Windows.Forms.TextBox
     $box.Location = New-Object System.Drawing.Point($X, $Y)
     $box.Size = New-Object System.Drawing.Size($Width, 24)
@@ -100,6 +120,7 @@ function New-TextBox {
 }
 
 $form = New-Object System.Windows.Forms.Form
+# 主要表單：上半部是設定欄位，中段是控制按鈕，下半部是命令與環境檢查輸出。
 $form.Text = "OpenPod"
 $form.StartPosition = "CenterScreen"
 $form.ClientSize = New-Object System.Drawing.Size(760, 620)
@@ -190,6 +211,7 @@ $form.Controls.AddRange(@(
 
 function Load-SettingsIntoForm {
     try {
+        # 從設定檔讀取目前值並填入 GUI 欄位。
         $settings = Read-OpenPodSettings
         $ipBox.Text = $settings["homepod_ip"]
         $portBox.Text = $settings["homepod_port"]
@@ -205,6 +227,8 @@ function Load-SettingsIntoForm {
 }
 
 function Test-OpenPodEnvironment {
+    # 呼叫獨立環境檢查腳本，輸出 JSON 後轉回 PowerShell 物件。
+    # 這個檢查只報告狀態與修復指令，不自動安裝 WSL 或 apt 套件。
     if (-not (Test-Path -LiteralPath $EnvironmentScript)) {
         throw "Missing environment check script: $EnvironmentScript"
     }
@@ -219,6 +243,7 @@ function Test-OpenPodEnvironment {
 function Format-EnvironmentReport {
     param($Report)
 
+    # 將 JSON check 結果轉成使用者可讀的多行文字。
     $lines = New-Object System.Collections.Generic.List[string]
     foreach ($check in $Report.checks) {
         $mark = if ($check.ok) { "OK" } else { "MISSING" }
@@ -231,6 +256,8 @@ function Format-EnvironmentReport {
 }
 
 function Refresh-EnvironmentReport {
+    # 更新環境檢查文字框，並依照缺項決定 Prepare Backend 是否可按。
+    # Backend 缺失是 Prepare Backend 要處理的目標，所以不會因此停用按鈕。
     $report = Test-OpenPodEnvironment
     $environmentBox.Text = Format-EnvironmentReport $report
     $prepareBackendButton.Enabled = -not [bool]($report.checks | Where-Object {
@@ -240,6 +267,8 @@ function Refresh-EnvironmentReport {
 }
 
 function Save-SettingsFromForm {
+    # 將所有可編輯欄位寫回 settings.properties。
+    # Start、Command、Check 前都會先保存，確保命令使用最新畫面值。
     Set-OpenPodSetting "homepod_ip" $ipBox.Text.Trim()
     Set-OpenPodSetting "homepod_port" $portBox.Text.Trim()
     Set-OpenPodSetting "sample_rate_hz" $sampleRateBox.Text.Trim()
@@ -250,6 +279,7 @@ function Save-SettingsFromForm {
 }
 
 $browseBackendButton.Add_Click({
+    # 允許進階使用者手動指定已編譯好的 backend。
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
     $dialog.Title = "Select cliairplay backend"
     $dialog.InitialDirectory = Join-Path $ProjectRoot "work\backend"
@@ -260,6 +290,7 @@ $browseBackendButton.Add_Click({
 })
 
 $saveButton.Add_Click({
+    # 只儲存設定，不啟動任何外部程序。
     try {
         Save-SettingsFromForm
         $statusLabel.Text = "Settings saved."
@@ -269,6 +300,7 @@ $saveButton.Add_Click({
 })
 
 $commandButton.Add_Click({
+    # 顯示實際會執行的 WSL 命令，方便診斷路徑與參數。
     try {
         Save-SettingsFromForm
         $commandBox.Text = Invoke-OpenPod @("command")
@@ -279,10 +311,12 @@ $commandButton.Add_Click({
 })
 
 $reloadButton.Add_Click({
+    # 放棄畫面未儲存變更，重新從設定檔載入。
     Load-SettingsIntoForm
 })
 
 $checkButton.Add_Click({
+    # 手動重新跑環境檢查；缺 WSL/build tools 時只顯示修復指令。
     try {
         Save-SettingsFromForm
         $report = Refresh-EnvironmentReport
@@ -293,6 +327,8 @@ $checkButton.Add_Click({
 })
 
 $prepareBackendButton.Add_Click({
+    # 使用者明確確認後，才會下載並編譯 GPL backend。
+    # portable ZIP 本身不包含 GPL backend binary/source。
     try {
         Save-SettingsFromForm
         $answer = [System.Windows.Forms.MessageBox]::Show(
@@ -323,6 +359,7 @@ $prepareBackendButton.Add_Click({
 })
 
 $startButton.Add_Click({
+    # 背景啟動 openpod-desktop.exe start。GUI 只追蹤這次啟動的 process handle。
     try {
         Save-SettingsFromForm
         if ($streamProcess -and -not $streamProcess.HasExited) {
@@ -338,6 +375,7 @@ $startButton.Add_Click({
 })
 
 $stopButton.Add_Click({
+    # 先要求 backend 正常 DISCONNECT；若 GUI 啟動的 wrapper 程序未退出，再做本地清理。
     try {
         Invoke-OpenPod @("stop") | Out-Null
         if ($streamProcess -and -not $streamProcess.HasExited) {
@@ -352,6 +390,7 @@ $stopButton.Add_Click({
 })
 
 $form.Add_FormClosing({
+    # 關閉 GUI 前若串流仍在跑，詢問是否一併停止，避免背景留著播放程序。
     if ($streamProcess -and -not $streamProcess.HasExited) {
         $answer = [System.Windows.Forms.MessageBox]::Show("Streaming is still running. Stop it before closing?", "OpenPod", "YesNo", "Question")
         if ($answer -eq "Yes") {
@@ -366,6 +405,7 @@ $form.Add_FormClosing({
 
 Load-SettingsIntoForm
 try {
+    # 啟動時自動跑一次環境檢查，讓使用者立即知道缺哪些條件。
     Refresh-EnvironmentReport | Out-Null
 } catch {
     $environmentBox.Text = $_.Exception.Message

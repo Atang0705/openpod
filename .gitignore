@@ -3,6 +3,7 @@
 /outputs/
 /dist/
 /work/
+/config/
 /.idea/
 /.vscode/
 *.log
